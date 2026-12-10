@@ -73,7 +73,10 @@ function paintGateForm(mode) {
       <input id="authUser" maxlength="20" autocomplete="username" placeholder="3-20 letters, numbers, _">
     </label>
     <label class="field"><span>Password</span>
-      <input id="authPass" type="password" autocomplete="${mode === "login" ? "current-password" : "new-password"}" placeholder="${mode === "login" ? "Your password" : "At least 8 characters"}">
+      <span class="pw-field">
+        <input id="authPass" type="password" autocomplete="${mode === "login" ? "current-password" : "new-password"}" placeholder="${mode === "login" ? "Your password" : "At least 8 characters"}">
+        <button type="button" class="pw-toggle" id="authPwToggle" aria-label="Show password" aria-pressed="false">Show</button>
+      </span>
     </label>
     <p id="authError" style="display:none;color:var(--coral);font-size:13.5px;margin:-4px 0 14px"></p>
     <button class="btn btn-primary" id="authSubmit" style="width:100%">${mode === "login" ? "Sign in" : "Create account"}</button>`;
@@ -82,6 +85,21 @@ function paintGateForm(mode) {
   const submit = gateSubmit(mode);
   $("#authSubmit").addEventListener("click", submit);
   $("#authPass").addEventListener("keydown", e => { if (e.key === "Enter") submit(); });
+
+  /* Show/hide password. mousedown preventDefault keeps focus in the field so
+     typing continues uninterrupted; aria-pressed/label keep it accessible. */
+  const pass = $("#authPass");
+  const pwToggle = $("#authPwToggle");
+  pwToggle.addEventListener("mousedown", e => e.preventDefault());
+  pwToggle.addEventListener("click", () => {
+    const show = pass.type === "password";
+    pass.type = show ? "text" : "password";
+    pwToggle.textContent = show ? "Hide" : "Show";
+    pwToggle.setAttribute("aria-pressed", String(show));
+    pwToggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    pass.focus({ preventScroll: true });
+  });
+
   $("#authUser").focus({ preventScroll: true });
 }
 

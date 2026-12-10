@@ -944,6 +944,19 @@ body.in-quiz .tabbar { display: none; }
 }
 .field input:focus { outline: none; border-color: var(--marigold); }
 
+/* Password field with a Show/Hide toggle sitting inside the input's right edge. */
+.pw-field { position: relative; display: block; }
+.pw-field input { padding-right: 68px; }
+.pw-toggle {
+  position: absolute; top: 0; right: 0; height: 100%;
+  display: flex; align-items: center; padding: 0 12px;
+  background: none; border: 0; cursor: pointer;
+  font-family: var(--data); font-size: 10.5px; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--ink-3); border-radius: var(--r-md);
+}
+.pw-toggle:hover { color: var(--ink); }
+.pw-toggle:focus-visible { outline: 2px solid var(--marigold); outline-offset: -2px; }
+
 .glyph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 7px; }
 .glyph {
   aspect-ratio: 1; display: grid; place-items: center; font-size: 22px;
