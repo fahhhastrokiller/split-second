@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Secrets — never commit these
+.env
+**/.env
+*.local
+
+# Runtime data (user accounts live here; keep them off git)
+server/data/db.json
+**/data/db.json
+
+# OCR language model (downloaded at runtime, ~5MB)
+*.traineddata
+
+# Logs
+*.log
+
+# OS cruft
+.DS_Store
+Thumbs.db

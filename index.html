@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+/* Set the palette before first paint so there is no flash. Saved
+   preference wins; otherwise follow the OS. */
+(function () {
+  var saved = null;
+  try { saved = (JSON.parse(localStorage.getItem("splitsecond.v1")) || {}).theme; } catch (e) {}
+  document.documentElement.dataset.theme = saved
+    || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Split Second — Quiz Arena</title>
+<meta name="description" content="A quiz platform built like a scoreboard. Pick a category, beat the clock, climb the board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%2316202B'/><rect x='5' y='7' width='22' height='18' rx='3' fill='%23F2B035'/><rect x='5' y='15' width='22' height='1.6' fill='%2316202B'/></svg>">
+</head>
+<body>
+
+<!-- ─── Sign-in gate — blocks the app until a session is confirmed ── -->
+<div class="modal" id="gate">
+  <div class="modal-scrim"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+    <div class="modal-head">
+      <span class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name" id="gateTitle">Split<em>Second</em></span>
+      </span>
+    </div>
+    <div class="modal-body" id="gateBody">
+      <p style="color:var(--ink-2)">Checking your session…</p>
+    </div>
+  </div>
+</div>
+
+<!-- ─── App chrome ─────────────────────────────────────────────── -->
+<header class="topbar" id="topbar" inert>
+  <a class="brand" href="#" data-nav="home" aria-label="Split Second home">
+    <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="brand-name">Split<em>Second</em></span>
+  </a>
+
+  <div class="topbar-right">
+    <div class="level-pod" id="levelPod" role="button" tabindex="0" data-nav="profile" aria-label="Your level and experience">
+      <div class="level-ring" id="levelRing">
+        <span class="level-num" id="levelNum">1</span>
+      </div>
+      <div class="level-meta">
+        <span class="level-label" id="levelTitle">Rookie</span>
+        <div class="xp-track" aria-hidden="true"><div class="xp-fill" id="xpFill"></div></div>
+        <span class="xp-text" id="xpText">0 / 100 XP</span>
+      </div>
+    </div>
+
+    <button class="icon-btn" id="themeToggle" aria-label="Switch to light mode" title="Theme">
+      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><g><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></g></svg>
+    </button>
+
+    <button class="avatar-btn" id="avatarBtn" aria-label="Your profile" data-nav="profile">
+      <span id="avatarGlyph">🎓</span>
+    </button>
+  </div>
+</header>
+
+<main id="main" inert>
+
+  <!-- ─── HOME ────────────────────────────────────────────────── -->
+  <section class="screen is-active" id="screen-home">
+
+    <div class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Quiz arena</p>
+        <h1 class="hero-title">Answer before<br>the board flips.</h1>
+        <p class="hero-sub">Ten categories, three difficulties, one clock that never waits. Every correct answer flips the board and feeds your streak.</p>
+        <div class="hero-stats" id="heroStats">
+          <div class="hstat"><span class="hstat-n" id="statQuizzes">0</span><span class="hstat-l">quizzes played</span></div>
+          <div class="hstat"><span class="hstat-n" id="statAccuracy">—</span><span class="hstat-l">lifetime accuracy</span></div>
+          <div class="hstat"><span class="hstat-n" id="statBest">0</span><span class="hstat-l">best streak</span></div>
+        </div>
+      </div>
+
+      <!-- Signature element: the split-flap board -->
+      <div class="board" id="heroBoard" aria-hidden="true">
+        <div class="board-rail"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="board-face">
+          <div class="board-row" data-row="1"></div>
+          <div class="board-row" data-row="2"></div>
+          <div class="board-row" data-row="3"></div>
+        </div>
+        <div class="board-foot"><span class="board-led"></span> live board</div>
+      </div>
+    </div>
+
+    <!-- Daily challenge -->
+    <section class="daily" id="dailyCard" aria-labelledby="dailyHead">
+      <div class="daily-flag">Daily</div>
+      <div class="daily-body">
+        <p class="daily-date" id="dailyDate">—</p>
+        <h2 class="daily-head" id="dailyHead">Today's challenge</h2>
+        <p class="daily-desc" id="dailyDesc">Ten questions, mixed categories, one attempt. Double XP.</p>
+        <div class="daily-tags" id="dailyTags"></div>
+      </div>
+      <div class="daily-action">
+        <div class="daily-streak" title="Consecutive days completed">
+          <span class="ds-n" id="dailyStreakN">0</span>
+          <span class="ds-l">day streak</span>
+        </div>
+        <button class="btn btn-gold" id="dailyBtn">Start daily</button>
+      </div>
+    </section>
+
+    <!-- Scan to quiz -->
+    <section class="scan" id="scanCard" aria-labelledby="scanHead">
+      <div class="scan-flag">Scan</div>
+      <div class="scan-body">
+        <h2 class="scan-head" id="scanHead">Quiz your own notes</h2>
+        <p class="scan-desc" id="scanDesc">Snap a photo of a textbook page or your notebook — Split Second reads it and builds a quiz from it.</p>
+        <div class="scan-preview" id="scanPreview" hidden>
+          <img id="scanThumb" alt="Selected photo">
+          <span id="scanFileName" style="color:var(--ink-2);font-size:13.5px"></span>
+        </div>
+        <p class="scan-status" id="scanStatus" hidden></p>
+        <p class="scan-error" id="scanError" hidden role="alert"></p>
+      </div>
+      <div class="scan-action">
+        <input type="file" id="scanInput" accept="image/*" capture="environment" hidden>
+        <button class="btn btn-ghost" id="scanChooseBtn">Choose a photo</button>
+        <button class="btn btn-gold" id="scanGoBtn" hidden>Analyze and start</button>
+      </div>
+    </section>
+
+    <!-- Builder -->
+    <section class="builder" aria-labelledby="builderHead">
+      <div class="section-head">
+        <h2 id="builderHead">Build a quiz</h2>
+        <p>Pick a subject, set the pressure, choose the length.</p>
+      </div>
+
+      <fieldset class="fset">
+        <legend class="fset-legend"><span class="fset-step">Subject</span></legend>
+        <div class="cat-grid" id="catGrid" role="radiogroup" aria-label="Category"></div>
+      </fieldset>
+
+      <div class="fset-row">
+        <fieldset class="fset">
+          <legend class="fset-legend"><span class="fset-step">Difficulty</span></legend>
+          <div class="seg" id="diffSeg" role="radiogroup" aria-label="Difficulty">
+            <button class="seg-btn is-on" role="radio" aria-checked="true" data-diff="easy">
+              <span class="seg-name">Easy</span><span class="seg-note">20s · 1× XP</span>
+            </button>
+            <button class="seg-btn" role="radio" aria-checked="false" data-diff="medium">
+              <span class="seg-name">Medium</span><span class="seg-note">15s · 1.5× XP</span>
+            </button>
+            <button class="seg-btn" role="radio" aria-checked="false" data-diff="hard">
+              <span class="seg-name">Hard</span><span class="seg-note">10s · 2.5× XP</span>
+            </button>
+          </div>
+        </fieldset>
+
+        <fieldset class="fset">
+          <legend class="fset-legend"><span class="fset-step">Length</span></legend>
+          <div class="seg seg-count" id="countSeg" role="radiogroup" aria-label="Number of questions">
+            <button class="seg-btn is-on" role="radio" aria-checked="true" data-count="5"><span class="seg-name">5</span><span class="seg-note">sprint</span></button>
+            <button class="seg-btn" role="radio" aria-checked="false" data-count="10"><span class="seg-name">10</span><span class="seg-note">standard</span></button>
+            <button class="seg-btn" role="radio" aria-checked="false" data-count="20"><span class="seg-name">20</span><span class="seg-note">long haul</span></button>
+            <button class="seg-btn" role="radio" aria-checked="false" data-count="50"><span class="seg-name">50</span><span class="seg-note">marathon</span></button>
+          </div>
+        </fieldset>
+      </div>
+
+      <fieldset class="fset">
+        <legend class="fset-legend"><span class="fset-step">Timer</span></legend>
+        <div class="seg seg-timer" id="timerToggle" role="radiogroup" aria-label="Timer">
+          <button class="seg-btn is-on" role="radio" aria-checked="true" data-timer="on">
+            <span class="seg-name">On</span><span class="seg-note">timed</span>
+          </button>
+          <button class="seg-btn" role="radio" aria-checked="false" data-timer="off">
+            <span class="seg-name">Off</span><span class="seg-note">untimed</span>
+          </button>
+        </div>
+        <div class="time-stepper" id="timeStepperWrap" style="margin-top:12px">
+          <button class="time-btn" id="timeMinus" type="button" aria-label="Remove 5 seconds">−</button>
+          <input class="time-input" id="timeInput" type="number" min="5" max="120" step="1" value="20" inputmode="numeric" aria-label="Seconds per question">
+          <span class="time-unit">sec / question</span>
+          <button class="time-btn" id="timePlus" type="button" aria-label="Add 5 seconds">+</button>
+        </div>
+        <p style="margin-top:8px;color:var(--ink-2);font-size:12.5px">Also applies to a scanned-photo quiz.</p>
+      </fieldset>
+
+      <div class="launch">
+        <p class="launch-summary" id="launchSummary">Choose a subject to begin.</p>
+        <button class="btn btn-primary btn-lg" id="startBtn" disabled>Start quiz</button>
+      </div>
+    </section>
+  </section>
+
+  <!-- ─── QUIZ ────────────────────────────────────────────────── -->
+  <section class="screen" id="screen-quiz">
+    <div class="quiz-wrap">
+      <div class="quiz-head">
+        <button class="quit-btn" id="quitBtn">Quit</button>
+        <div class="qh-meta">
+          <span class="qh-cat" id="qhCat">—</span>
+          <span class="qh-dot">·</span>
+          <span class="qh-diff" id="qhDiff">—</span>
+        </div>
+        <div class="qh-count"><span id="qhIndex">1</span><span class="qh-of">/</span><span id="qhTotal">10</span></div>
+      </div>
+
+      <div class="progress-rail" aria-hidden="true"><div class="progress-fill" id="progressFill"></div></div>
+
+      <div class="scorestrip">
+        <div class="ss-item"><span class="ss-l">Score</span><div class="flap" id="flapScore" data-pad="4"></div></div>
+        <div class="ss-item ss-streak" id="ssStreak"><span class="ss-l">Streak</span><div class="flap flap-sm" id="flapStreak" data-pad="2"></div><span class="streak-flame" id="streakFlame" aria-hidden="true">🔥</span></div>
+        <div class="ss-item"><span class="ss-l">Correct</span><div class="flap flap-sm" id="flapCorrect" data-pad="2"></div></div>
+        <div class="ss-item ss-timer">
+          <svg class="timer-dial" viewBox="0 0 44 44" aria-hidden="true">
+            <circle class="td-track" cx="22" cy="22" r="19"></circle>
+            <circle class="td-fill" id="timerArc" cx="22" cy="22" r="19"></circle>
+          </svg>
+          <span class="timer-num" id="timerNum">20</span>
+        </div>
+      </div>
+
+      <div class="qcard" id="qcard">
+        <p class="q-tag" id="qTag">Question</p>
+        <h2 class="q-text" id="qText">—</h2>
+        <div class="answers" id="answers" role="group" aria-label="Answer options"></div>
+        <div class="feedback" id="feedback" aria-live="polite"></div>
+      </div>
+
+      <div class="quiz-foot">
+        <button class="btn btn-primary" id="nextBtn" hidden>Next question</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── RESULTS ─────────────────────────────────────────────── -->
+  <section class="screen" id="screen-results">
+    <div class="results-wrap">
+      <div class="res-hero" id="resHero">
+        <p class="res-eyebrow" id="resEyebrow">Quiz complete</p>
+        <div class="res-ring">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="rr-track" cx="60" cy="60" r="52"></circle>
+            <circle class="rr-fill" id="resArc" cx="60" cy="60" r="52"></circle>
+          </svg>
+          <div class="res-ring-in">
+            <span class="res-pct" id="resPct">0%</span>
+            <span class="res-frac" id="resFrac">0 of 0</span>
+          </div>
+        </div>
+        <h2 class="res-verdict" id="resVerdict">—</h2>
+        <p class="res-note" id="resNote">—</p>
+      </div>
+
+      <div class="res-grid">
+        <div class="res-tile"><span class="rt-l">Score</span><span class="rt-n" id="resScore">0</span></div>
+        <div class="res-tile"><span class="rt-l">XP earned</span><span class="rt-n rt-gold" id="resXP">+0</span></div>
+        <div class="res-tile"><span class="rt-l">Best streak</span><span class="rt-n" id="resStreak">0</span></div>
+        <div class="res-tile"><span class="rt-l">Avg. time</span><span class="rt-n" id="resTime">0.0s</span></div>
+      </div>
+
+      <div class="res-unlocks" id="resUnlocks" hidden></div>
+
+      <div class="review">
+        <div class="section-head">
+          <h3>Answer review</h3>
+          <div class="review-filter" id="reviewFilter">
+            <button class="chip is-on" data-filter="all">All</button>
+            <button class="chip" data-filter="wrong">Missed</button>
+            <button class="chip" data-filter="right">Correct</button>
+          </div>
+        </div>
+        <ol class="review-list" id="reviewList"></ol>
+      </div>
+
+      <div class="res-actions">
+        <button class="btn btn-primary" id="againBtn">Play again</button>
+        <button class="btn btn-ghost" id="homeBtn">Back to arena</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── PROFILE ─────────────────────────────────────────────── -->
+  <section class="screen" id="screen-profile">
+    <div class="prof-head">
+      <button class="prof-avatar" id="profAvatar" aria-label="Change avatar"><span id="profGlyph">🎓</span><em class="prof-edit">Edit</em></button>
+      <div class="prof-id">
+        <h2 id="profName">Player</h2>
+        <p id="profTitle">Rookie · Level 1</p>
+        <div class="xp-track xp-track-lg" aria-hidden="true"><div class="xp-fill" id="profXpFill"></div></div>
+        <p class="prof-xp" id="profXp">0 XP</p>
+      </div>
+      <div class="prof-switch">
+        <button class="btn btn-ghost btn-sm" id="signOutBtn">Sign out</button>
+      </div>
+    </div>
+
+    <div class="prof-stats" id="profStats"></div>
+
+    <section class="ach-section">
+      <div class="section-head">
+        <h3>Badges</h3>
+        <p><span id="achCount">0</span> of <span id="achTotal">0</span> earned</p>
+      </div>
+      <div class="ach-grid" id="achGrid"></div>
+    </section>
+
+    <section class="hist-section">
+      <div class="section-head">
+        <h3>Quiz history</h3>
+        <button class="link-btn" id="clearHistBtn">Clear history</button>
+      </div>
+      <div class="hist-list" id="histList"></div>
+    </section>
+  </section>
+
+  <!-- ─── LEADERBOARD ─────────────────────────────────────────── -->
+  <section class="screen" id="screen-board">
+    <div class="section-head lb-head">
+      <h2>Leaderboard</h2>
+      <div class="review-filter" id="lbFilter">
+        <button class="chip is-on" data-lb="xp">Total XP</button>
+        <button class="chip" data-lb="streak">Best streak</button>
+        <button class="chip" data-lb="accuracy">Accuracy</button>
+      </div>
+    </div>
+    <p class="lb-note">Every account on this server, ranked by real, server-scored results.</p>
+    <ol class="lb-list" id="lbList"></ol>
+  </section>
+
+</main>
+
+<!-- ─── Bottom nav (mobile) ──────────────────────────────────── -->
+<nav class="tabbar" aria-label="Sections" inert>
+  <button class="tab is-on" data-nav="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="M4 12h16"/></svg><span>Arena</span></button>
+  <button class="tab" data-nav="board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg><span>Board</span></button>
+  <button class="tab" data-nav="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.2-3.6 4-5.2 7-5.2s5.8 1.6 7 5.2"/></svg><span>Player</span></button>
+</nav>
+
+<!-- ─── Modals ───────────────────────────────────────────────── -->
+<div class="modal" id="modal" hidden>
+  <div class="modal-scrim" data-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head">
+      <h3 id="modalTitle">Players</h3>
+      <button class="icon-btn" data-close aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+<div class="levelup" id="levelup" hidden>
+  <div class="lu-card">
+    <p class="lu-eyebrow">Level up</p>
+    <div class="lu-num" id="luNum">2</div>
+    <p class="lu-title" id="luTitle">Contender</p>
+    <p class="lu-sub" id="luSub">New badge slot unlocked.</p>
+  </div>
+</div>
+
+<script src="data-banks.js"></script>
+<script src="data-generators.js"></script>
+<script src="store.js"></script>
+<script src="achievements.js"></script>
+<script src="quiz.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+# Render Blueprint — one-click deploy for Split Second.
+# At render.com: New +  ->  Blueprint  ->  connect this repo. Render reads
+# this file and sets everything up. See DEPLOY.md for the full walkthrough.
+services:
+  - type: web
+    name: split-second
+    runtime: node
+    plan: free                      # $0. Note: on the free plan the service
+                                    # sleeps after 15 min idle, and accounts
+                                    # reset on each redeploy (see DEPLOY.md).
+    buildCommand: npm install --prefix server
+    startCommand: node server/server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET            # generated once by Render and kept, so
+        generateValue: true        # sign-ins survive restarts.
+      - key: ANTHROPIC_API_KEY     # optional, for the high-quality photo scan.
+        sync: false                # add it in the Render dashboard, not here.
+
+# ─── To keep user accounts permanently (recommended once you have real
+#     users), change `plan: free` to `plan: starter` above, then add the two
+#     blocks below under this service (indented to match buildCommand):
+#
+#   disk:
+#     name: data
+#     mountPath: /var/data
+#     sizeGB: 1
+#
+#   and add this env var:
+#       - key: DATA_DIR
+#         value: /var/data
+#
+#     That mounts a permanent disk and points the database at it. DEPLOY.md
+#     explains why and when.
