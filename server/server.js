@@ -22,6 +22,7 @@ const cheat = require("./cheat");
 const ocr = require("./ocr");
 const scanQuiz = require("./scanQuiz");
 const visionScan = require("./visionScan");
+const mailer = require("./mailer");
 
 const ROOT = path.join(__dirname, "..");
 const PORT = process.env.PORT || 8787;
@@ -63,8 +64,10 @@ PUBLIC_FILES.forEach(f => {
 
 /* ── helpers ───────────────────────────────────────────────────── */
 function publicUser(user) {
-  return { id: user.id, username: user.username };
+  return { id: user.id, username: user.username, email: user.email || null };
 }
+
+function sha256(s) { return crypto.createHash("sha256").update(String(s)).digest("hex"); }
 
 function getOrCreatePlayer(state, userId, username) {
   if (!state.players[userId]) {
@@ -139,6 +142,92 @@ app.get("/api/auth/me", (req, res) => {
   });
   if (!found) return res.json({ user: null, player: null });
   res.json({ user: publicUser(found.user), player: found.player });
+});
+
+/* ── account recovery email + password reset ───────────────────── */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const RESET_TTL_MS = 60 * 60 * 1000; // a reset link is valid for 1 hour
+
+/* Add (or change) the recovery email on the signed-in account. */
+app.put("/api/account/email", auth.requireAuth, async (req, res) => {
+  const email = String((req.body && req.body.email) || "").trim();
+  if (!EMAIL_RE.test(email) || email.length > 254) {
+    return res.status(400).json({ error: "Enter a valid email address." });
+  }
+  const lower = email.toLowerCase();
+
+  const result = await db.mutate(state => {
+    const taken = state.users.some(u => u.id !== req.userId && (u.email || "").toLowerCase() === lower);
+    if (taken) return { error: "That email is already linked to another account." };
+    const user = state.users.find(u => u.id === req.userId);
+    if (!user) return { error: "Account not found." };
+    user.email = email;
+    return { user };
+  });
+  if (result.error) return res.status(409).json({ error: result.error });
+
+  // Best-effort confirmation — also proves the address is deliverable.
+  if (mailer.configured()) {
+    mailer.send({ to: email, ...mailer.emailAddedEmail(result.user.username) })
+      .catch(e => console.error("Confirmation email failed:", e.message));
+  }
+  res.json({ user: publicUser(result.user), mailConfigured: mailer.configured() });
+});
+
+/* Start a password reset. Always answers the same way whether or not the
+   account exists, so this endpoint can't be used to discover usernames. */
+app.post("/api/auth/forgot", rateLimit(5, 10 * 60 * 1000), async (req, res) => {
+  const account = String((req.body && req.body.account) || "").trim().toLowerCase();
+  if (!account) return res.status(400).json({ error: "Enter your username or email." });
+
+  // Generate + store a token for a matching account, then try to email it.
+  // Done whether or not mail is configured, so that in local development the
+  // link is logged to the console (see mailer.js) and recovery stays testable.
+  const prepared = await db.mutate(state => {
+    const user = state.users.find(u =>
+      u.username.toLowerCase() === account || (u.email || "").toLowerCase() === account);
+    if (!user || !user.email) return null; // never reveal which case this was
+    const token = crypto.randomBytes(32).toString("hex");
+    user.reset = { tokenHash: sha256(token), expires: Date.now() + RESET_TTL_MS };
+    return { to: user.email, username: user.username, token };
+  });
+
+  if (prepared) {
+    const base = process.env.APP_URL || `${req.protocol}://${req.get("host")}`;
+    const link = `${base}/?reset=${prepared.token}`;
+    try { await mailer.send({ to: prepared.to, ...mailer.resetEmail(prepared.username, link) }); }
+    catch (e) { console.error("Reset email failed:", e.message); }
+  }
+
+  // Whether mail is set up at all is a server-wide fact (not account-specific),
+  // so it's safe to report without leaking whether any account exists.
+  res.json({ ok: true, configured: mailer.configured(),
+    message: mailer.configured()
+      ? "If that account has a recovery email on file, a reset link is on its way."
+      : "Password recovery email isn't set up on this server yet — ask the owner to turn it on." });
+});
+
+/* Finish a password reset using the token from the emailed link. */
+app.post("/api/auth/reset", rateLimit(10, 10 * 60 * 1000), async (req, res) => {
+  const token = String((req.body && req.body.token) || "");
+  const password = String((req.body && req.body.password) || "");
+  if (password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters." });
+  if (!token) return res.status(400).json({ error: "This reset link is invalid or has expired." });
+
+  const hash = sha256(token);
+  const passwordHash = await auth.hashPassword(password); // hash outside the sync mutation
+
+  const result = await db.mutate(state => {
+    const user = state.users.find(u => u.reset && u.reset.tokenHash === hash);
+    if (!user || user.reset.expires < Date.now()) {
+      return { error: "This reset link is invalid or has expired." };
+    }
+    user.passwordHash = passwordHash;
+    delete user.reset; // single use
+    return { ok: true };
+  });
+  if (result.error) return res.status(400).json({ error: result.error });
+  res.json({ ok: true });
 });
 
 /* ── profile ───────────────────────────────────────────────────── */

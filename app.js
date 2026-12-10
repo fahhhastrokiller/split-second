@@ -79,17 +79,24 @@ function paintGateForm(mode) {
       </span>
     </label>
     <p id="authError" style="display:none;color:var(--coral);font-size:13.5px;margin:-4px 0 14px"></p>
-    <button class="btn btn-primary" id="authSubmit" style="width:100%">${mode === "login" ? "Sign in" : "Create account"}</button>`;
+    <button class="btn btn-primary" id="authSubmit" style="width:100%">${mode === "login" ? "Sign in" : "Create account"}</button>
+    <button class="link-btn" type="button" id="forgotLink" style="display:block;margin:14px auto 0">Forgot password?</button>`;
 
   $$("#authTabs .chip").forEach(c => c.addEventListener("click", () => paintGateForm(c.dataset.tab)));
   const submit = gateSubmit(mode);
   $("#authSubmit").addEventListener("click", submit);
   $("#authPass").addEventListener("keydown", e => { if (e.key === "Enter") submit(); });
+  wirePwToggle("#authPass", "#authPwToggle");
+  $("#forgotLink").addEventListener("click", paintForgotForm);
+  $("#authUser").focus({ preventScroll: true });
+}
 
-  /* Show/hide password. mousedown preventDefault keeps focus in the field so
-     typing continues uninterrupted; aria-pressed/label keep it accessible. */
-  const pass = $("#authPass");
-  const pwToggle = $("#authPwToggle");
+/* Reusable show/hide for a password field. mousedown preventDefault keeps
+   focus in the field while toggling; aria-pressed/label keep it accessible. */
+function wirePwToggle(passSel, toggleSel) {
+  const pass = $(passSel);
+  const pwToggle = $(toggleSel);
+  if (!pass || !pwToggle) return;
   pwToggle.addEventListener("mousedown", e => e.preventDefault());
   pwToggle.addEventListener("click", () => {
     const show = pass.type === "password";
@@ -99,8 +106,72 @@ function paintGateForm(mode) {
     pwToggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
     pass.focus({ preventScroll: true });
   });
+}
 
-  $("#authUser").focus({ preventScroll: true });
+/* ── Forgot password: request a reset link by email ────────────── */
+function paintForgotForm() {
+  $("#gateBody").innerHTML = `
+    <p style="color:var(--ink-2);margin-bottom:18px">Enter your username or recovery email. If
+      there's a recovery email on the account, we'll send a link to reset your password.</p>
+    <label class="field"><span>Username or email</span>
+      <input id="forgotAccount" autocomplete="username" placeholder="Your username or email">
+    </label>
+    <p id="forgotMsg" style="display:none;font-size:13.5px;margin:-4px 0 14px"></p>
+    <button class="btn btn-primary" id="forgotSubmit" style="width:100%">Send reset link</button>
+    <button class="link-btn" type="button" id="backToLogin" style="display:block;margin:14px auto 0">Back to sign in</button>`;
+
+  const msg = $("#forgotMsg");
+  const doForgot = async () => {
+    msg.style.display = "none";
+    try {
+      const r = await Api.forgotPassword(($("#forgotAccount").value || "").trim());
+      msg.style.color = r.configured === false ? "var(--coral)" : "var(--ink-2)";
+      msg.textContent = r.message;
+      msg.style.display = "block";
+    } catch (e) {
+      msg.style.color = "var(--coral)";
+      msg.textContent = e.message;
+      msg.style.display = "block";
+    }
+  };
+  $("#forgotSubmit").addEventListener("click", doForgot);
+  $("#forgotAccount").addEventListener("keydown", e => { if (e.key === "Enter") doForgot(); });
+  $("#backToLogin").addEventListener("click", () => paintGateForm("login"));
+  $("#forgotAccount").focus({ preventScroll: true });
+}
+
+/* ── Reset password: reached from the emailed link (?reset=TOKEN) ─ */
+function paintResetForm(token) {
+  $("#gateBody").innerHTML = `
+    <p style="color:var(--ink-2);margin-bottom:18px">Choose a new password for your account.</p>
+    <label class="field"><span>New password</span>
+      <span class="pw-field">
+        <input id="resetPass" type="password" autocomplete="new-password" placeholder="At least 8 characters">
+        <button type="button" class="pw-toggle" id="resetPwToggle" aria-label="Show password" aria-pressed="false">Show</button>
+      </span>
+    </label>
+    <p id="resetMsg" style="display:none;font-size:13.5px;margin:-4px 0 14px"></p>
+    <button class="btn btn-primary" id="resetSubmit" style="width:100%">Update password</button>`;
+
+  wirePwToggle("#resetPass", "#resetPwToggle");
+  const msg = $("#resetMsg");
+  const doReset = async () => {
+    msg.style.display = "none";
+    try {
+      await Api.resetPassword(token, $("#resetPass").value || "");
+      // Drop the token from the URL so a refresh doesn't reopen this form.
+      history.replaceState(null, "", location.pathname);
+      paintGateForm("login");
+      toast("✅", "Password updated", "Sign in with your new password.");
+    } catch (e) {
+      msg.style.color = "var(--coral)";
+      msg.textContent = e.message;
+      msg.style.display = "block";
+    }
+  };
+  $("#resetSubmit").addEventListener("click", doReset);
+  $("#resetPass").addEventListener("keydown", e => { if (e.key === "Enter") doReset(); });
+  $("#resetPass").focus({ preventScroll: true });
 }
 
 /* `inert` keeps keyboard/AT focus from reaching anything behind the
@@ -152,6 +223,11 @@ function boot() {
   wireEvents();
   watchOutsideTheme();
 
+  // A reset link from email (…/?reset=TOKEN) opens straight into the
+  // set-new-password form instead of the normal session check.
+  const resetToken = new URLSearchParams(location.search).get("reset");
+  if (resetToken) { paintResetForm(resetToken); showGate(); return; }
+
   initAuth();
 }
 
@@ -162,11 +238,67 @@ function startApp() {
   renderHome();
   startBoard();
   navigate("home");
+  renderRecoveryBanner();
 
   if (!Store.canPersist) {
     setTimeout(() => toast("💾", "Progress stays in this tab",
       "This browser is blocking saved data, so your session's local cache resets when you close it."), 900);
   }
+}
+
+/* ══ Recovery-email banner ════════════════════════════════════════
+   Nudges a signed-in account with no recovery email to add one, so a
+   forgotten password can be reset. Dismissible for the session. ═══ */
+function renderRecoveryBanner() {
+  const home = $("#screen-home");
+  let banner = $("#recoveryBanner");
+  let dismissed = false;
+  try { dismissed = sessionStorage.getItem("ss_recovery_dismissed") === "1"; } catch (e) {}
+
+  const needed = Auth.user && !Auth.user.email && !dismissed;
+  if (!needed) { if (banner) banner.remove(); return; }
+  if (banner) return; // already showing
+
+  banner = document.createElement("div");
+  banner.id = "recoveryBanner";
+  banner.className = "recovery-banner";
+  banner.innerHTML = `
+    <div class="rb-main">
+      <span class="rb-icon" aria-hidden="true">🔒</span>
+      <div class="rb-copy">
+        <strong>Add a recovery email</strong>
+        <span>So you can get back in if you ever forget your password.</span>
+      </div>
+      <button class="rb-dismiss" id="rbDismiss" type="button" aria-label="Dismiss">✕</button>
+    </div>
+    <form class="rb-form" id="rbForm">
+      <input id="rbEmail" type="email" autocomplete="email" placeholder="you@example.com" aria-label="Recovery email">
+      <button class="btn btn-gold btn-sm" type="submit">Save</button>
+    </form>
+    <p class="rb-msg" id="rbMsg" hidden></p>`;
+  home.insertBefore(banner, home.firstElementChild);
+
+  $("#rbDismiss").addEventListener("click", () => {
+    try { sessionStorage.setItem("ss_recovery_dismissed", "1"); } catch (e) {}
+    banner.remove();
+  });
+  $("#rbForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const m = $("#rbMsg");
+    m.hidden = true;
+    try {
+      const r = await Api.setEmail(($("#rbEmail").value || "").trim());
+      Auth.user.email = r.user.email;
+      banner.remove();
+      toast("📧", "Recovery email added", r.mailConfigured
+        ? "You can now reset your password if you forget it."
+        : "Saved. Reset emails will work once the server has an email provider set up.");
+    } catch (err) {
+      m.textContent = err.message;
+      m.style.color = "var(--coral)";
+      m.hidden = false;
+    }
+  });
 }
 
 /* ══ Theme ════════════════════════════════════════════════════ */

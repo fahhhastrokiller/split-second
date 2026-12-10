@@ -957,6 +957,34 @@ body.in-quiz .tabbar { display: none; }
 .pw-toggle:hover { color: var(--ink); }
 .pw-toggle:focus-visible { outline: 2px solid var(--marigold); outline-offset: -2px; }
 
+/* Recovery-email banner (home screen) */
+.recovery-banner {
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--r-md); padding: 16px 18px; margin-bottom: 22px;
+}
+.rb-main { display: flex; align-items: center; gap: 12px; }
+.rb-icon { font-size: 20px; flex-shrink: 0; }
+.rb-copy { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.rb-copy strong { color: var(--ink); font-size: 15px; }
+.rb-copy span { color: var(--ink-2); font-size: 13.5px; }
+.rb-dismiss {
+  background: none; border: 0; color: var(--ink-3); cursor: pointer;
+  font-size: 15px; line-height: 1; padding: 6px; border-radius: 8px; flex-shrink: 0;
+}
+.rb-dismiss:hover { color: var(--ink); }
+.rb-form { display: flex; gap: 8px; margin-top: 12px; }
+.rb-form input {
+  flex: 1; min-width: 0; padding: 10px 12px;
+  background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: var(--r-md); color: var(--ink); font-family: var(--body); font-size: 14px;
+}
+.rb-form input:focus { outline: none; border-color: var(--marigold); }
+.rb-msg { margin-top: 10px; font-size: 13px; }
+@media (max-width: 480px) {
+  .rb-form { flex-wrap: wrap; }
+  .rb-form .btn { width: 100%; }
+}
+
 .glyph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 7px; }
 .glyph {
   aspect-ratio: 1; display: grid; place-items: center; font-size: 22px;

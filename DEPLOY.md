@@ -47,6 +47,20 @@ In Render → your service → **Environment** → add a variable:
 `ANTHROPIC_API_KEY` = a key from https://console.anthropic.com (one that starts
 with `sk-ant-api03-`). Without it, scanning still works via free local OCR.
 
+### (Optional) Turn on account recovery ("Forgot password")
+The app already shows a "Forgot password?" link and a recovery-email banner.
+To actually send the reset emails, add an email provider:
+
+1. Make a free account at https://resend.com and create an API key (starts
+   with `re_`).
+2. In Render → your service → **Environment**, add:
+   - `RESEND_API_KEY` = your `re_...` key
+   - `MAIL_FROM` = `Split Second <onboarding@resend.dev>` (works with no setup;
+     use your own verified domain later for better deliverability)
+
+Without these, the Forgot-password screen politely says recovery isn't set up
+yet — nothing breaks, and no email is faked.
+
 ---
 
 ## About the free plan (read this)
