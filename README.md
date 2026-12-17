@@ -2,7 +2,8 @@
 
 A quiz arena built like a departure board. Pick a subject, beat the clock, climb the board.
 
-An account is required to play — there is no guest mode. Run the backend in `server/`:
+Anyone can explore the app; an account is only needed to **play** (and to save XP,
+badges and history). Run the backend in `server/`:
 
 ```
 cd server
@@ -10,10 +11,10 @@ npm install
 npm start
 ```
 
-Then open `http://localhost:8787`. The first thing you see is a sign-in/create-account
-screen; nothing behind it is reachable (or even focusable — it's `inert`, not just visually
-covered) until the server confirms a session. Opening `index.html` directly, without the
-server running, just shows that screen with no way past it.
+Then open `http://localhost:8787`. The app opens straight to the arena — visitors can
+browse the home screen and leaderboard freely. Starting a quiz (or opening the profile)
+brings up a dismissible sign-in / create-account overlay; actual play, scoring and sync
+still require a confirmed session (the quiz/scan API endpoints stay auth-protected).
 
 ## What's in it
 

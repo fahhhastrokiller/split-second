@@ -42,6 +42,25 @@ function clearAccountPlayer() {
   Store.save();
 }
 
+/* The app is browsable without an account; actually playing requires one.
+   A single blank "guest" player backs the read-only chrome/home stats for
+   signed-out visitors without touching any stored data. */
+const GUEST_PLAYER = Store.blankPlayer("Guest", "🎓");
+function currentPlayer() { return Store.player() || GUEST_PLAYER; }
+
+/* Opens the sign-in overlay over the (already-rendered) app. */
+function openGate() {
+  paintGateForm("login");
+  showGate();
+}
+
+/* Gate a play action behind sign-in. Returns true if allowed to proceed. */
+function requireLogin() {
+  if (Auth.user) return true;
+  openGate();
+  return false;
+}
+
 function gateSubmit(mode) {
   return async () => {
     const username = ($("#authUser").value || "").trim();
@@ -63,8 +82,8 @@ function gateSubmit(mode) {
 
 function paintGateForm(mode) {
   $("#gateBody").innerHTML = `
-    <p style="color:var(--ink-2);margin-bottom:18px">Sign in to play. Your XP, badges and history
-      are scored and stored on the server, and sync to any device you sign in from.</p>
+    <p style="color:var(--ink-2);margin-bottom:18px">Create a free account to play. Your XP, badges
+      and history save on the server and sync to any device you sign in from.</p>
     <div class="review-filter" id="authTabs">
       <button class="chip ${mode === "login" ? "is-on" : ""}" data-tab="login">Sign in</button>
       <button class="chip ${mode === "signup" ? "is-on" : ""}" data-tab="signup">Create account</button>
@@ -195,23 +214,19 @@ async function initAuth() {
     if (user) {
       Auth.user = user;
       mergeAccountPlayer(player);
-      hideGate();
       startApp();
       return;
     }
   } catch (e) { /* no session, or backend not running */ }
-  paintGateForm("login");
-  showGate();
+  // No account (or backend down): browse as a guest; playing prompts sign-in.
+  enterGuest();
 }
 
 function signOut() {
   Api.logout().catch(() => {});
-  Auth.user = null;
-  clearAccountPlayer();
   State.quiz = null;
   State.attemptId = null;
-  paintGateForm("login");
-  showGate();
+  enterGuest(); // back to browsing as a guest, not a locked-out gate
 }
 
 /* ══ Boot ═════════════════════════════════════════════════════ */
@@ -222,28 +237,43 @@ function boot() {
   renderCategories();
   wireEvents();
   watchOutsideTheme();
+  startBoard(); // the hero board animates for everyone, signed in or not
 
-  // A reset link from email (…/?reset=TOKEN) opens straight into the
-  // set-new-password form instead of the normal session check.
+  // A reset link from email (…/?reset=TOKEN) opens the set-new-password form
+  // over the browsable app, so it can be dismissed back to browsing.
   const resetToken = new URLSearchParams(location.search).get("reset");
-  if (resetToken) { paintResetForm(resetToken); showGate(); return; }
+  if (resetToken) { enterGuest(); paintResetForm(resetToken); showGate(); return; }
 
   initAuth();
 }
 
-/* Runs once a session is confirmed and the account's player is loaded. */
-function startApp() {
+/* Renders the browsable shell for whoever's here — signed-in account or
+   guest. Safe to call repeatedly (after sign-in or sign-out). */
+function renderShell() {
   renderDaily();
   renderPlayerChrome();
   renderHome();
-  startBoard();
+  renderRecoveryBanner(); // shows only for a signed-in account with no email
+}
+
+/* Runs once a session is confirmed and the account's player is loaded. */
+function startApp() {
+  renderShell();
   navigate("home");
-  renderRecoveryBanner();
 
   if (!Store.canPersist) {
     setTimeout(() => toast("💾", "Progress stays in this tab",
       "This browser is blocking saved data, so your session's local cache resets when you close it."), 900);
   }
+}
+
+/* Signed-out browsing: the whole app is explorable; playing prompts sign-in. */
+function enterGuest() {
+  Auth.user = null;
+  clearAccountPlayer();
+  hideGate();
+  renderShell();
+  navigate("home");
 }
 
 /* ══ Recovery-email banner ════════════════════════════════════════
@@ -486,7 +516,7 @@ function setTimerEnabled(on) {
 }
 
 function renderHome() {
-  const p = Store.player();
+  const p = currentPlayer();
   $("#statQuizzes").textContent = p.quizzes;
   $("#statAccuracy").textContent = p.answered ? Math.round(p.correct / p.answered * 100) + "%" : "—";
   $("#statBest").textContent = p.bestStreak;
@@ -494,7 +524,7 @@ function renderHome() {
 
 /* ══ Daily challenge ══════════════════════════════════════════ */
 function renderDaily() {
-  const p = Store.player();
+  const p = currentPlayer();
   const key = todayKey();
   const daily = buildDaily(key);
   const done = p.daily.lastDate === key;
@@ -515,6 +545,7 @@ function renderDaily() {
 }
 
 async function startDaily() {
+  if (!requireLogin()) return;
   State.attemptId = null;
 
   let data;
@@ -532,6 +563,7 @@ async function startDaily() {
 async function startBuiltQuiz() {
   const cat = CATEGORIES.find(c => c.id === State.categoryId);
   if (!cat) return;
+  if (!requireLogin()) return;
 
   State.attemptId = null;
 
@@ -586,6 +618,7 @@ function setScanError(text) {
 async function startScanQuiz() {
   const file = ScanState.file;
   if (!file) return;
+  if (!requireLogin()) return;
 
   State.attemptId = null;
   setScanError("");
@@ -917,6 +950,16 @@ function renderReview() {
 
 /* ══ Player chrome (top bar) ══════════════════════════════════ */
 function renderPlayerChrome() {
+  if (!Auth.user) {
+    // Guest: the level pod becomes a sign-in prompt (clicking it opens the gate).
+    $("#levelNum").textContent = "·";
+    $("#levelTitle").textContent = "Guest";
+    $("#xpFill").style.width = "0%";
+    $("#xpText").textContent = "Sign in to save";
+    $("#levelRing").style.setProperty("--p", "0%");
+    $("#avatarGlyph").textContent = "🎓";
+    return;
+  }
   const p = Store.player();
   const li = Store.levelInfo(p.xp);
 
@@ -1119,6 +1162,8 @@ function wireEvents() {
   $$("[data-nav]").forEach(el => {
     el.addEventListener("click", e => {
       e.preventDefault();
+      // Guests browse everything except their own profile — that prompts sign-in.
+      if (el.dataset.nav === "profile" && !Auth.user) { openGate(); return; }
       if (State.quiz && el.dataset.nav !== "quiz" && $("#screen-quiz").classList.contains("is-active")) {
         confirmQuit();
         return;
@@ -1127,7 +1172,11 @@ function wireEvents() {
     });
     if (el.tagName !== "BUTTON" && el.tagName !== "A") {
       el.addEventListener("keydown", e => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate(el.dataset.nav); }
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          if (el.dataset.nav === "profile" && !Auth.user) { openGate(); return; }
+          navigate(el.dataset.nav);
+        }
       });
     }
   });
@@ -1200,8 +1249,11 @@ function wireEvents() {
   });
 
   $$("#modal [data-close]").forEach(el => el.addEventListener("click", closeModal));
+  $("#gateClose").addEventListener("click", hideGate);
+  $("#gateScrim").addEventListener("click", hideGate);
 
   document.addEventListener("keydown", e => {
+    if (!$("#gate").hidden && e.key === "Escape") { hideGate(); return; }
     if (!$("#modal").hidden && e.key === "Escape") { closeModal(); return; }
     if (!$("#screen-quiz").classList.contains("is-active")) return;
 

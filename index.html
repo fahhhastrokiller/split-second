@@ -24,14 +24,17 @@
 <body>
 
 <!-- ─── Sign-in gate — blocks the app until a session is confirmed ── -->
-<div class="modal" id="gate">
-  <div class="modal-scrim"></div>
+<div class="modal" id="gate" hidden>
+  <div class="modal-scrim" id="gateScrim"></div>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
     <div class="modal-head">
       <span class="brand">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
         <span class="brand-name" id="gateTitle">Split<em>Second</em></span>
       </span>
+      <button class="icon-btn" id="gateClose" aria-label="Close and keep browsing">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
     </div>
     <div class="modal-body" id="gateBody">
       <p style="color:var(--ink-2)">Checking your session…</p>
@@ -40,7 +43,7 @@
 </div>
 
 <!-- ─── App chrome ─────────────────────────────────────────────── -->
-<header class="topbar" id="topbar" inert>
+<header class="topbar" id="topbar">
   <a class="brand" href="#" data-nav="home" aria-label="Split Second home">
     <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
     <span class="brand-name">Split<em>Second</em></span>
@@ -69,7 +72,7 @@
   </div>
 </header>
 
-<main id="main" inert>
+<main id="main">
 
   <!-- ─── HOME ────────────────────────────────────────────────── -->
   <section class="screen is-active" id="screen-home">
@@ -340,7 +343,7 @@
 </main>
 
 <!-- ─── Bottom nav (mobile) ──────────────────────────────────── -->
-<nav class="tabbar" aria-label="Sections" inert>
+<nav class="tabbar" aria-label="Sections">
   <button class="tab is-on" data-nav="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="M4 12h16"/></svg><span>Arena</span></button>
   <button class="tab" data-nav="board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg><span>Board</span></button>
   <button class="tab" data-nav="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.2-3.6 4-5.2 7-5.2s5.8 1.6 7 5.2"/></svg><span>Player</span></button>
